@@ -1,0 +1,190 @@
+--- applet.js
++++ applet.js
+@@ -465,9 +465,13 @@
+ 
+ class GenericApplicationButton extends SimpleMenuItem {
+     constructor(applet, app, type, withMenu=false, styleClass="") {
+-        let desc = app.get_description() || "";
++        const cfg = applet.customLayout;
++        const id = app.get_id();
++        const original = applet.originalNames?.[id] || app.get_name();
++        let desc = cfg?.originalDescription?.[id] && cfg.names?.[id] && cfg.names[id] !== original
++            ? original : (cfg?.descriptions?.[id] ?? app.get_description() ?? "");
+         super(applet, {
+-            name: app.get_name(),
++            name: cfg?.names?.[id] || original,
+             description: desc.split("\n")[0],
+             type: type,
+             withMenu: withMenu,
+@@ -649,9 +653,9 @@
+         this.isDraggableApp = true;
+ 
+         this.searchStrings = [
+-            AppUtils.decomp_string(app.get_name()).replace(/\s/g, ''),
++            AppUtils.decomp_string(this.name+" "+app.get_name()).replace(/\s/g, ''),
+             app.get_keywords() ? AppUtils.decomp_string(app.get_keywords()) : "",
+-            app.get_description() ? AppUtils.decomp_string(app.get_description()).replace(/\s/g, '') : "",
++            this.description ? AppUtils.decomp_string(this.description).replace(/\s/g, '') : "",
+             app.get_id() ? AppUtils.decomp_string(app.get_id()) : ""
+         ];
+     }
+@@ -1262,7 +1266,7 @@
+         edit_item.connect("activate", () => Util.spawnCommandLine("cinnamon-menu-editor"));
+         this._applet_context_menu.addMenuItem(edit_item);
+ 
+-        this.settings = new Settings.AppletSettings(this, "menu@cinnamon.org", instance_id);
++        this.settings = new Settings.AppletSettings(this, "menuwren@menuwren", instance_id);
+         this.settings.connect("settings-changed", () => {
+             this._size_dirty = true;
+         });
+@@ -1520,6 +1524,8 @@
+     }
+ 
+     on_applet_removed_from_panel () {
++        this._layoutMonitor?.cancel();
++        this._layoutMonitor = null;
+         Main.keybindingManager.removeXletHotKey(this, "overlay-key");
+     }
+ 
+@@ -1546,12 +1552,21 @@
+             this._activeContainer = null;
+             this._activeActor = null;
+ 
++            if(this.orderDirty) {this._resetSortOrder(); this.orderDirty=false;}
+             this.lastSelectedCategory = null;
+ 
+             if (this._size_dirty) {
+                 this._setMenuSize(this.popup_width, this.popup_height);
+             }
+ 
++            const preferred = this.customLayout?.opening;
++            const initial = preferred && preferred !== "app" && this._categoryButtons.find(b=>b.categoryId===preferred);
++            if (initial) {
++                initial.activate();
++                this._scrollToButton(initial, this.categoriesScrollView);
++                return;
++            }
++            this._categoryButtons.forEach(b=>b.actor.set_style_class_name("appmenu-category-button"));
+             let n = Math.min(this._applicationsButtons.length,
+                              INITIAL_BUTTON_LOAD);
+             for (let i = 0; i < n; i++) {
+@@ -2438,6 +2453,15 @@
+         }
+     }
+ 
++    _watchLayout(base) {
++        if (this._layoutMonitor) return;
++        this._layoutMonitor = Gio.File.new_for_path(base).monitor_directory(Gio.FileMonitorFlags.NONE, null);
++        this._layoutMonitor.connect("changed", (monitor, file, other) => {
++            if (file.get_basename() === "layout.json" || other?.get_basename() === "layout.json")
++                this.queueRefresh(RefreshFlags.APP);
++        });
++    }
++
+     _refreshApps() {
+         /* iterate in reverse, so multiple splices will not upset
+          * the remaining elements */
+@@ -2458,19 +2482,74 @@
+             this._categoryButtons.splice(index, 1);
+             this._allAppsCategoryButton = null;
+         }
+-        this._allAppsCategoryButton = new CategoryButton(this, null, _("All Applications"), "cinnamon-all-applications", true);
+-        this.categoriesBox.add_actor(this._allAppsCategoryButton.actor);
+-        this._categoryButtons.push(this._allAppsCategoryButton);
+-
+-        // grab top level directories and all apps in them
+         let [apps, dirs] = AppUtils.getApps();
+-
+-        // generate all category buttons from top-level directories
+-        dirs.forEach( d => {
+-            let categoryButton = new CategoryButton(this, d.get_menu_id(), d.get_name(), d.get_icon());
+-            this._categoryButtons.push(categoryButton);
+-            this.categoriesBox.add_actor(categoryButton.actor);
+-        });
++        // Prefer the installed launcher over a renamed local copy.
++        this.originalNames = Object.create(null);
++        const byId = new Map(apps.map(pair=>[pair[0].get_id(),pair]));
++        const merged = new Set();
++        for (const pair of apps) {
++            const app = pair[0], id = app.get_id(), info = app.get_app_info?.();
++            let name = info?.get_name() || app.get_name();
++            try {
++                const file = info.get_filename();
++                if (file.startsWith(GLib.get_user_data_dir()+"/applications/")) {
++                    const generated = /-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.desktop$/i.test(id);
++                    const icon = info.get_string("Icon");
++                    const ids = [id];
++                    if (generated && icon && !icon.includes("/")) ids.push(icon+".desktop");
++                    outer: for (const candidate of ids) {
++                        if (!candidate || candidate.includes("/")) continue;
++                        for (const root of GLib.get_system_data_dirs()) {
++                            const path = root+"/applications/"+candidate;
++                            if (!GLib.file_test(path,GLib.FileTest.IS_REGULAR)) continue;
++                            const key = new GLib.KeyFile();
++                            key.load_from_file(path,GLib.KeyFileFlags.NONE);
++                            if (key.get_string("Desktop Entry","Exec") !== info.get_commandline()) continue;
++                            name = key.get_locale_string("Desktop Entry","Name",null) || name;
++                            const other = byId.get(candidate);
++                            if (generated && other && other!==pair && other[0].get_app_info()?.get_commandline()===info.get_commandline()) {
++                                pair[1]=Array.from(new Set([...pair[1],...other[1]]));
++                                merged.add(other);
++                            }
++                            break outer;
++                        }
++                    }
++                }
++            } catch(e) { /* Some launchers have no corresponding desktop file. */ }
++            this.originalNames[id] = name;
++        }
++        apps=apps.filter(pair=>!merged.has(pair));
++        const base = GLib.get_user_config_dir() + "/menuwren/";
++        let folders = dirs.map(d=>[d.get_menu_id(),d.get_name(),d.get_icon()]);
++        folders.unshift(["app",_("All Applications"),"cinnamon-all-applications"]);
++        let cfg = {};
++        try {
++            GLib.mkdir_with_parents(base,448);
++            this._watchLayout(base);
++            GLib.file_set_contents(base+"catalog.json",JSON.stringify({
++                folders:folders.map(f=>f.slice(0,2)),
++                descriptions:Object.fromEntries(apps.map(([a])=>[a.get_id(),a.get_description()||""])),
++                apps:apps.map(([a,c])=>[a.get_id(),this.originalNames[a.get_id()],c])
++            }));
++            if (GLib.file_test(base+"layout.json",GLib.FileTest.EXISTS))
++                cfg=JSON.parse(imports.byteArray.toString(GLib.file_get_contents(base+"layout.json")[1]));
++        } catch(e) {global.logError(e);}
++        this.customLayout=cfg;
++        for (let id of cfg.extra||[]) folders.push([id,"Folder","folder"]);
++        for (let pair of apps) pair[1]=cfg.members?.[pair[0].get_id()]||pair[1];
++        const occupied = new Set(apps.flatMap(pair=>pair[1]));
++        folders = folders.filter(([id])=>id==="app" || occupied.has(id));
++        let ranks=new Map((cfg.folders||[]).map((id,i)=>[id,i]));
++        folders.sort((a,b)=>(ranks.get(a[0])??99999)-(ranks.get(b[0])??99999));
++        for (let [id,name,icon] of folders) {
++            let all=id==="app";
++            let b=new CategoryButton(this,all?null:id,cfg.names?.[id]||name,icon,all);
++            if(all) this._allAppsCategoryButton=b;
++            this._categoryButtons.push(b);
++            this.categoriesBox.add_actor(b.actor);
++        }
++        let positions=new Map((cfg.order?.app||[]).map((id,i)=>[id,i]));
++        apps.sort((a,b)=>(positions.get(a[0].get_id())??99999)-(positions.get(b[0].get_id())??99999));
+ 
+         /* we add them in reverse at index 0 so they are always above places and
+          * recent buttons, and below */
+@@ -2917,6 +2996,16 @@
+                 this.orderDirty = false;
+             }
+ 
++            const order=this.customLayout?.order?.[category];
++            if(order?.length && category!=="app"){
++                let lookup=new Map(this._applicationsButtons.map(b=>[b.app.get_id(),b]));
++                let pos=0;
++                for(let id of order){
++                    let b=lookup.get(id);
++                    if(b) this.applicationsBox.set_child_at_index(b.actor,pos++);
++                }
++                this.orderDirty=true;
++            }
+             this.applicationsBox.get_children().forEach( c => {
+                 let b = c._delegate;
+                 if (!(b instanceof SimpleMenuItem))
