@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build a separate panel applet from the user's installed Cinnamon menu."""
+"""Customize the user's existing Cinnamon menu."""
 import argparse
 import json
 import os
@@ -10,7 +10,7 @@ import tempfile
 
 source = Path(__file__).resolve().parent
 data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-uuid = "menuwren@menuwren"
+uuid = "menu@cinnamon.org"
 dest = data / "cinnamon/applets" / uuid
 launcher = data / "applications/org.menuwren.Editor.desktop"
 marker = ".menuwren-install"
@@ -29,21 +29,14 @@ def install(stock):
     launcher.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         stage = Path(tmp) / "new"
-        shutil.copytree(stock, stage, ignore=shutil.ignore_patterns("settings-override.json"))
+        shutil.copytree(stock, stage)
         result = subprocess.run(["patch", "--batch", "--forward", "--fuzz=0",
                                  "applet.js", "-i", str(source / "menu.patch")], cwd=stage)
         if result.returncode:
             raise SystemExit("Incompatible Cinnamon menu. No applet was replaced.")
         (stage / "applet.js.orig").unlink(missing_ok=True)
-        schema = stage / "settings-schema.json"
-        settings = json.loads(schema.read_text())
-        settings["overlay-key"]["default"] = ""
-        schema.write_text(json.dumps(settings, indent=2))
-        meta = stage / "metadata.json"
-        info = json.loads(meta.read_text())
-        info.update(uuid=uuid, name="MenuWren", icon="applications-other",
-                    description="Customizable application menu with drag-and-drop editing")
-        meta.write_text(json.dumps(info, indent=2))
+        if json.loads((stage / "metadata.json").read_text())["uuid"] != uuid:
+            raise SystemExit("Expected Cinnamon's standard Menu applet.")
         shutil.copyfile(source / "menuwren.py", stage / "menuwren.py")
         (stage / marker).touch()
         executable = str(dest / "menuwren.py").replace("%", "%%")
@@ -72,7 +65,25 @@ Keywords=Menu;Editor;Folders;
             if old.exists():
                 old.rename(dest)
             raise
-    print("Installed. Add MenuWren through Cinnamon's Applets settings, then launch MenuWren.")
+
+def retire_legacy():
+    """Only remove a previous MenuWren installation when the stock button exists."""
+    legacy = dest.parent / "menuwren@menuwren"
+    if legacy.is_symlink() or not (legacy / marker).is_file():
+        return
+    from gi.repository import Gio
+    settings = Gio.Settings.new("org.cinnamon")
+    buttons = settings.get_strv("enabled-applets")
+    keep = [b for b in buttons if ":menuwren@menuwren:" not in b]
+    if keep != buttons:
+        if not any(":menu@cinnamon.org:" in b for b in keep):
+            print("Add Cinnamon's standard Menu button first, then rerun setup to retire the old button.")
+            return
+        if not settings.set_strv("enabled-applets", keep):
+            raise SystemExit("Could not remove the legacy panel button.")
+        Gio.Settings.sync()
+    shutil.rmtree(legacy)
+
 
 
 if __name__ == "__main__":
@@ -90,6 +101,9 @@ if __name__ == "__main__":
         if dest.exists():
             shutil.rmtree(dest)
         launcher.unlink(missing_ok=True)
-        print("Removed MenuWren. Your layout has been kept.")
+        retire_legacy()
+        print("Removed MenuWren. Sign out and back in to restore the stock menu. Your layout is saved.")
     else:
         install(args.stock.resolve())
+        print("Installed. Sign out and back in, then right-click your usual menu and choose Edit menu.")
+        retire_legacy()

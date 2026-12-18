@@ -9,7 +9,7 @@ import tempfile
 with tempfile.TemporaryDirectory(prefix="menuwren test ") as tmp:
     root = Path(tmp)
     env = dict(os.environ, XDG_DATA_HOME=tmp, XDG_CONFIG_HOME=str(root / "config"))
-    applet = root / "cinnamon/applets/menuwren@menuwren"
+    applet = root / "cinnamon/applets/menu@cinnamon.org"
     launcher = root / "applications/org.menuwren.Editor.desktop"
 
     def run(*args, success=True):
@@ -20,7 +20,12 @@ with tempfile.TemporaryDirectory(prefix="menuwren test ") as tmp:
     run()
     assert json.loads((applet / "metadata.json").read_text())["uuid"] == applet.name
     js = (applet / "applet.js").read_bytes()
-    assert b"menuwren@menuwren" in js and b"_watchLayout" in js
+    assert b"menu@cinnamon.org" in js and b"_watchLayout" in js
+    stock = Path("/usr/share/cinnamon/applets/menu@cinnamon.org")
+    for name in ("metadata.json", "settings-schema.json", "settings-override.json"):
+        if (stock / name).exists():
+            assert (applet / name).read_bytes() == (stock / name).read_bytes()
+    assert b"org.menuwren.Editor.desktop" in js
     subprocess.run(["node", "--check", applet / "applet.js"], check=True)
     subprocess.run(["desktop-file-validate", launcher], check=True)
     subprocess.run([sys.executable, "-m", "py_compile", applet / "menuwren.py"], check=True)

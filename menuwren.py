@@ -376,12 +376,12 @@ class Editor(Gtk.ApplicationWindow):
         tmp.replace(path)
         self.start = copy.deepcopy(self.cfg)
         self.refresh()
-        self.status.set_text('Saved. Open the MenuWren panel menu to see your changes.')
+        self.status.set_text('Saved. Open your main menu to see your changes.')
 app = Gtk.Application(application_id='org.menuwren.Editor')
 
 def activate(app):
     if not (base / 'catalog.json').is_file():
-        d = Gtk.MessageDialog(text='Add MenuWren to your Cinnamon panel first.', secondary_text='Right-click the panel, open Applets, select MenuWren and click +. Then reopen this editor.', buttons=Gtk.ButtonsType.OK)
+        d = Gtk.MessageDialog(text='Cinnamon has not loaded MenuWren yet.', secondary_text='Sign out and back in. Make sure the standard Cinnamon Menu is on your panel, then reopen this editor.', buttons=Gtk.ButtonsType.OK)
         d.run()
         d.destroy()
         return

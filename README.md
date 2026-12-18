@@ -2,7 +2,7 @@
 
 Arrange your Cinnamon application menu by dragging apps and folders. Choose which folder opens first, rename shortcuts, and show the original app name or a custom description underneath.
 
-MenuWren includes a GTK 3 editor and a separate Cinnamon panel applet. It builds the applet from your installed Cinnamon Menu and leaves the stock menu in place. Each user starts with their own applications and categories.
+MenuWren edits your existing Cinnamon Menu. It keeps the same panel button, shortcut and appearance. The installer patches a per-user copy of the distribution's Menu applet. System files stay untouched. Each user starts with their own applications and categories.
 
 ## Compatibility
 
@@ -24,7 +24,9 @@ sh MenuWren-Setup.sh
 
 Choose **Install or update**. The setup window uses Zenity when available. Otherwise the terminal asks for confirmation. The script contains the editor and patch and needs no additional downloads once the dependencies above are installed.
 
-Right-click your panel, open **Applets**, add **MenuWren**, then launch **MenuWren** from your applications. To uninstall, first remove its panel button, then run `sh MenuWren-Setup.sh --uninstall`.
+Sign out and back in. Right-click your usual Cinnamon menu and choose **Edit menu**, or launch **MenuWren** from your applications. No extra button is needed. To uninstall, run `sh MenuWren-Setup.sh --uninstall` and sign out and back in.
+
+If upgrading from the separate MenuWren applet, setup removes its button when the standard Cinnamon Menu is present. If you previously removed Cinnamon's standard Menu, add it through Applets before upgrading. Existing MenuWren layouts are retained. Setup will not overwrite an unrelated user-installed Menu override.
 
 ## Install from source
 
@@ -34,11 +36,7 @@ Download and extract the repository ZIP or clone the repository. Open a terminal
 /usr/bin/python3 install.py
 ```
 
-1. Right-click the Cinnamon panel and open **Applets**. Add **MenuWren** with the plus button. If it is missing, sign out and back in.
-2. Launch **MenuWren** from your applications. The panel applet must run first to discover your apps.
-3. Edit the layout, click **Apply**, then open the **MenuWren** panel button. The stock menu keeps its own layout.
-
-The new panel button has no keyboard shortcut by default. To use the Super key, release that shortcut in the stock menu settings first, then assign it in MenuWren’s panel settings.
+Sign out and back in to load the integration, then right-click your existing menu and choose **Edit menu**.
 
 ## Editing
 
@@ -53,7 +51,7 @@ The new panel button has no keyboard shortcut by default. To use the Super key, 
 
 After upgrading Cinnamon, rerun the installer against the new stock menu and sign out and back in. For a nonstandard installation, pass `--stock /path/to/menu@cinnamon.org`.
 
-To remove MenuWren, remove its panel button in Applets, then run:
+To restore the stock menu, run the following command and then sign out and back in. Leave your Menu button on the panel.
 
 ```sh
 /usr/bin/python3 install.py --uninstall
