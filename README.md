@@ -24,7 +24,7 @@ sh MenuWren-Setup.sh
 
 Choose **Install or update**. The setup window uses Zenity when available. Otherwise the terminal asks for confirmation. The script contains the editor and patch and needs no additional downloads once the dependencies above are installed.
 
-Sign out and back in. Right-click your usual Cinnamon menu and choose **Edit menu**, or launch **MenuWren** from your applications. No extra button is needed. To uninstall, run `sh MenuWren-Setup.sh --uninstall` and sign out and back in.
+Sign out and back in. Launch **MenuWren** from your applications. The **Edit menu** action still opens Cinnamon’s built-in editor. No extra button is needed. To uninstall, run `sh MenuWren-Setup.sh --uninstall` and sign out and back in.
 
 If upgrading from the separate MenuWren applet, setup removes its button when the standard Cinnamon Menu is present. If you previously removed Cinnamon's standard Menu, add it through Applets before upgrading. Existing MenuWren layouts are retained. Setup will not overwrite an unrelated user-installed Menu override.
 
@@ -36,7 +36,7 @@ Download and extract the repository ZIP or clone the repository. Open a terminal
 /usr/bin/python3 install.py
 ```
 
-Sign out and back in to load the integration, then right-click your existing menu and choose **Edit menu**.
+Sign out and back in to load the integration, then search for **MenuWren** in your applications.
 
 ## Editing
 

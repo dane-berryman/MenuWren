@@ -131,7 +131,7 @@ if __name__ == "__main__":
         print("Removed MenuWren. Sign out and back in to restore the stock menu. Your layout is saved.")
     else:
         install(args.stock.resolve())
-        print("Installed. Sign out and back in, then right-click your usual menu and choose Edit menu.")
+        print("Installed. Sign out and back in, then open MenuWren from your applications.")
         retire_legacy()
 END_MENUWREN_FILE
 cat > "$tmp/menuwren.py" <<'END_MENUWREN_FILE'
@@ -559,15 +559,6 @@ cat > "$tmp/menu.patch" <<'END_MENUWREN_FILE'
              app.get_id() ? AppUtils.decomp_string(app.get_id()) : ""
          ];
      }
-@@ -1259,7 +1263,7 @@
-         this.menuManager.addMenu(this.menu);
- 
-         const edit_item = new PopupMenu.PopupIconMenuItem(_("Edit menu"), "xsi-document-edit", St.IconType.SYMBOLIC);
--        edit_item.connect("activate", () => Util.spawnCommandLine("cinnamon-menu-editor"));
-+        edit_item.connect("activate", () => Gio.DesktopAppInfo.new("org.menuwren.Editor.desktop")?.launch([], null));
-         this._applet_context_menu.addMenuItem(edit_item);
- 
-         this.settings = new Settings.AppletSettings(this, "menu@cinnamon.org", instance_id);
 @@ -1520,6 +1524,8 @@
      }
  

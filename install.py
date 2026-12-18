@@ -105,5 +105,5 @@ if __name__ == "__main__":
         print("Removed MenuWren. Sign out and back in to restore the stock menu. Your layout is saved.")
     else:
         install(args.stock.resolve())
-        print("Installed. Sign out and back in, then right-click your usual menu and choose Edit menu.")
+        print("Installed. Sign out and back in, then open MenuWren from your applications.")
         retire_legacy()

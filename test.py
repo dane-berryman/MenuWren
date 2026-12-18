@@ -25,7 +25,8 @@ with tempfile.TemporaryDirectory(prefix="menuwren test ") as tmp:
     for name in ("metadata.json", "settings-schema.json", "settings-override.json"):
         if (stock / name).exists():
             assert (applet / name).read_bytes() == (stock / name).read_bytes()
-    assert b"org.menuwren.Editor.desktop" in js
+    assert b"org.menuwren.Editor.desktop" not in js
+    assert b'Util.spawnCommandLine("cinnamon-menu-editor")' in js
     subprocess.run(["node", "--check", applet / "applet.js"], check=True)
     subprocess.run(["desktop-file-validate", launcher], check=True)
     subprocess.run([sys.executable, "-m", "py_compile", applet / "menuwren.py"], check=True)
