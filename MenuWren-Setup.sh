@@ -142,7 +142,7 @@ from gi.repository import Gtk, Gdk, Gio, GLib
 from pathlib import Path
 base = Path(GLib.get_user_config_dir()) / 'menuwren'
 path = base / 'layout.json'
-target = [Gtk.TargetEntry.new('application/x-menuwren', Gtk.TargetFlags.SAME_APP, 1)]
+HINT = 'Drag rows to reorder. Left-drag an app to move it. Right-drag to add a shortcut.'
 
 class Editor(Gtk.ApplicationWindow):
 
@@ -208,14 +208,12 @@ class Editor(Gtk.ApplicationWindow):
             v.append_column(Gtk.TreeViewColumn('', p, gicon=1))
             v.append_column(Gtk.TreeViewColumn('', Gtk.CellRendererText(ellipsize=3), text=2))
             v.set_search_column(2)
-            v.enable_model_drag_source(Gdk.ModifierType.BUTTON1_MASK, target, Gdk.DragAction.COPY)
-            v.drag_dest_set(Gtk.DestDefaults.ALL, target, Gdk.DragAction.COPY)
-            v.connect('drag-begin', self.begin_drag, j)
-            v.connect('drag-end', self.end_drag)
-            v.connect('drag-motion', self.motion, j)
-            v.connect('drag-leave', lambda v, *args: v.set_drag_dest_row(None, 0))
-            v.connect('drag-data-get', self.getdrag, j)
-            v.connect('drag-data-received', self.drop, j)
+            v.add_events(Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_MOTION_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
+            v.connect('button-press-event', self.press, j)
+            v.connect('motion-notify-event', self.motion)
+            v.connect('button-release-event', self.release)
+            v.connect('grab-broken-event', self.cancel_drag)
+            v.connect('key-press-event', self.drag_key)
             v.connect('row-activated', lambda v, p, c, j=j: self.edit(j))
             foot = Gtk.Box(spacing=5)
             col.pack_start(foot, False, False, 0)
@@ -283,7 +281,7 @@ class Editor(Gtk.ApplicationWindow):
             self.undo.set_sensitive(True)
             self.save.set_sensitive(self.cfg != self.start)
 
-    def refresh(self, sel=None):
+    def update_choices(self):
         self.opening.remove_all()
         occupied = {'app'}
         for item, default in self.apps.items():
@@ -294,11 +292,14 @@ class Editor(Gtk.ApplicationWindow):
         for i in choices:
             self.opening.append(i, self.name(i))
         self.opening.set_active_id(self.cfg['opening'])
+
+    def refresh(self, sel=None):
+        self.update_choices()
         self.fill(0, self.folder)
         self.fill(1, sel)
         self.undo.set_sensitive(bool(self.history))
         self.save.set_sensitive(self.cfg != self.start)
-        self.status.set_text('Drag apps onto folders to move them. Empty folders appear only in this editor.')
+        self.status.set_text(HINT)
 
     def mark(self):
         self.history.append((copy.deepcopy(self.cfg), self.folder))
@@ -388,15 +389,22 @@ class Editor(Gtk.ApplicationWindow):
             self.query.set_text('')
             self.refresh(i if j else None)
 
-    def move(self, i, dest):
+    def move(self, i, dest, shortcut=False):
         if dest == 'app':
             return self.status.set_text('All Applications already contains every app.')
         if dest == self.folder:
             return
-        self.mark()
         c = self.cfg['members'].get(i, self.apps[i])
-        self.cfg['members'][i] = list(dict.fromkeys([x for x in c if x != self.folder] + ([dest] if dest else [])))
-        self.refresh()
+        keep = shortcut or self.folder == 'app'
+        if keep and dest in c:
+            self.status.set_text('That folder already contains this app.')
+            return
+        self.mark()
+        remaining = [x for x in c if keep or x != self.folder]
+        self.cfg['members'][i] = list(dict.fromkeys(remaining + ([dest] if dest else [])))
+        self.refresh(i if keep else None)
+        if dest:
+            self.status.set_text(('Shortcut added to ' if keep else 'Moved to ') + self.name(dest))
 
     def remove(self, j):
         i = self.selected(j)
@@ -431,10 +439,8 @@ class Editor(Gtk.ApplicationWindow):
         else:
             self.cfg['folders'] = ids
             self.folder = i
-        if not j:
-            self.refresh()
-            return
-        v = self.views[1]
+            self.update_choices()
+        v = self.views[j]
         m = v.get_model()
         old = {row[0]: n for n, row in enumerate(m)}
         m.reorder([old[k] for k in ids if k in old])
@@ -450,13 +456,44 @@ class Editor(Gtk.ApplicationWindow):
         if i:
             self.reorder(j, i, self.items(j).index(i) + d)
 
-    def begin_drag(self, v, ctx, j):
-        self.drag = (j, self.selected(j), self.folder)
+    drag = None
 
-    def end_drag(self, *args):
-        self.drag = None
-        for view in self.views:
-            view.set_drag_dest_row(None, 0)
+    def press(self, view, event, column):
+        self.cancel_drag()
+        if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS and event.button == 1:
+            self.edit(column)
+            return True
+        if event.type != Gdk.EventType.BUTTON_PRESS or event.button not in (1, 3):
+            return False
+        if event.button == 3 and not column:
+            return False
+        if event.window != view.get_bin_window():
+            return False
+        hit = view.get_path_at_pos(int(event.x), int(event.y))
+        if not hit:
+            return False
+        item = view.get_model()[hit[0]][0]
+        view.grab_focus()
+        view.set_cursor(hit[0])
+        self.drag = (column, item, self.folder)
+        self.button = event.button
+        self.start_xy = (int(event.x_root), int(event.y_root))
+        self.dragging = False
+        return True
+
+    def drag_key(self, view, event):
+        if self.drag and event.keyval == Gdk.KEY_Escape:
+            self.cancel_drag()
+            return True
+        return False
+
+    def cancel_drag(self, *args):
+        if self.drag:
+            for view in self.views:
+                view.set_drag_dest_row(None, 0)
+            self.drag = None
+            self.status.set_text(HINT)
+        return False
 
     def destination(self, v, x, y, j, drag):
         src, item, folder = drag
@@ -481,31 +518,56 @@ class Editor(Gtk.ApplicationWindow):
             return None
         return (p, Gtk.TreeViewDropPosition.BEFORE if new < old else Gtk.TreeViewDropPosition.AFTER)
 
-    def motion(self, v, ctx, x, y, t, j):
-        drag = getattr(self, 'drag', None)
-        dest = self.destination(v, x, y, j, drag) if drag else None
-        v.set_drag_dest_row(*(dest or (None, 0)))
-        Gdk.drag_status(ctx, Gdk.DragAction.COPY if dest else Gdk.DragAction(0), t)
+    def locate(self, event):
+        # Both lists share a toplevel. Use the bin windows so scrolling and
+        # pointer grabs do not change the row or list under the pointer.
+        for j, view in enumerate(self.views):
+            if self.button == 3 and j:
+                continue
+            _, left, top = view.get_bin_window().get_origin()
+            x, y = view.convert_bin_window_to_widget_coords(
+                int(event.x_root - left), int(event.y_root - top))
+            dest = self.destination(view, x, y, j, self.drag)
+            if dest:
+                return j, dest
+        return None
+
+    def motion(self, view, event):
+        if not self.drag:
+            return False
+        if not self.dragging:
+            self.dragging = view.drag_check_threshold(
+                *self.start_xy, int(event.x_root), int(event.y_root))
+            if not self.dragging:
+                return True
+        hit = self.locate(event)
+        for j, widget in enumerate(self.views):
+            widget.set_drag_dest_row(*(hit[1] if hit and hit[0] == j else (None, 0)))
+        if hit:
+            j, (path, side) = hit
+            label = self.views[j].get_model()[path][2]
+            action = 'Move before ' if side == Gtk.TreeViewDropPosition.BEFORE else 'Move after '
+            if j != self.drag[0]:
+                action = 'Add shortcut to ' if self.button == 3 or self.folder == 'app' else 'Move to '
+            self.status.set_text(action + label)
+        else:
+            self.status.set_text('Release to cancel')
         return True
 
-    def getdrag(self, v, ctx, data, info, t, j):
-        v.stop_emission_by_name('drag-data-get')
-        data.set(data.get_target(), 8, json.dumps(self.drag).encode())
-
-    def drop(self, v, ctx, x, y, data, info, t, j):
-        v.stop_emission_by_name('drag-data-received')
-        drag = json.loads(bytes(data.get_data()).decode())
-        if not drag:
-            return
-        dest = self.destination(v, x, y, j, drag)
-        if not dest:
-            return
-        target_id = v.get_model()[dest[0]][0]
-        src, item, folder = drag
-        if src != j:
-            self.move(item, target_id)
-        else:
-            self.reorder(j, item, self.items(j).index(target_id))
+    def release(self, view, event):
+        if not self.drag or event.button != self.button:
+            return False
+        src, item, folder = self.drag
+        hit = self.locate(event) if self.dragging else None
+        self.cancel_drag()
+        if hit:
+            j, (path, _) = hit
+            target_id = self.views[j].get_model()[path][0]
+            if src != j:
+                self.move(item, target_id, shortcut=event.button == 3)
+            else:
+                self.reorder(j, item, self.items(j).index(target_id))
+        return True
 
     def apply(self):
         tmp = path.with_suffix('.tmp')

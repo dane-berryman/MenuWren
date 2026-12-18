@@ -40,8 +40,8 @@ Sign out and back in to load the integration, then search for **MenuWren** in yo
 
 ## Editing
 
-- Drag an app onto a row to take that position. Use the arrows for single steps.
-- Drag from **All Applications** to add a shortcut. Drag between folders to move it. Removing a shortcut does not uninstall the application.
+- Left-drag a folder or app onto another row in its list to take that position. Use the arrows for single steps.
+- Drag from **All Applications** to add a shortcut. Left-drag an app to another folder to move it. Right-drag to add a shortcut and keep the original. Repeating a drop will not duplicate a shortcut. Removing a shortcut does not uninstall the application.
 - Use **+ Folder** to create a category. Empty folders remain in the editor and disappear from the panel menu.
 - Choose a populated folder under **Open main menu to**. If it becomes empty, the menu falls back to All Applications.
 - Double-click an app to edit its label and description. Uncheck the original-name option to type your own description.
