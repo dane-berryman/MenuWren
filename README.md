@@ -4,6 +4,8 @@ Arrange your Cinnamon application menu by dragging apps and folders. Choose whic
 
 MenuWren edits your existing Cinnamon Menu. It keeps the same panel button, shortcut and appearance. The installer patches a per-user copy of the distribution's Menu applet. System files stay untouched. Each user starts with their own applications and categories.
 
+The “Wren” in MenuWren refers to the Australian Superb Fairywren (*Malurus cyaneus*).
+
 ## Compatibility
 
 The installer has been tested against Cinnamon 6.8.7. Other versions may have different menu code. If the patch does not apply cleanly, installation stops. This project targets Cinnamon, not GNOME Shell, KDE Plasma or Windows.
