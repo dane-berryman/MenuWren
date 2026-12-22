@@ -1,5 +1,7 @@
 # MenuWren
 
+MenuWren is part of [BlueWren OS](https://github.com/dane-berryman/BlueWren-OS), a Cinnamon desktop project for Fedora.
+
 Arrange your Cinnamon application menu by dragging apps and folders. Choose which folder opens first, rename shortcuts, and show the original app name or a custom description underneath.
 
 MenuWren edits your existing Cinnamon Menu. It keeps the same panel button, shortcut and appearance. The installer patches a per-user copy of the distribution's Menu applet. System files stay untouched. Each user starts with their own applications and categories.
